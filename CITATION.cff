@@ -5,7 +5,7 @@ type: software
 license: Apache-2.0
 version: 2.0.0
 repository-code: "https://github.com/zerocarbonshipping/horizon-zcs"
-date-released: 2026-11-30
+date-released: 2026-12-01
 authors:
   - given-names: Mathias
     family-names: Hintze
