@@ -6,7 +6,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 <!-- What gets an entry: Navigate's CONTRIBUTING.md, Changelog. -->
 
-## [2.0.0] - 2026-12-01
+## [2.0.0] - 2026-12-02
 
 Runs Navigate 1.1 or later; reads results schema 1; writes study schema 1.
 
