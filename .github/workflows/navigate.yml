@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Fonden Mærsk Mc-Kinney Møller Center for Zero Carbon Shipping
 # SPDX-License-Identifier: Apache-2.0
 
-# Runs and collects a small study of Navigate's notebook case on Navigate's dev, at each push to Horizon's dev
+# Runs and collects a two-sample study of Navigate's example_1 on Navigate's dev, at each push to Horizon's dev
 # and weekly, so a change in what Navigate writes or takes shows here; also when this workflow itself changes.
 
 name: Navigate
@@ -65,12 +65,13 @@ jobs:
       - name: Install Navigate and Horizon
         run: pip install ./navigate-zcs .
 
-      - name: Run and collect two samples of the notebook study
+      # example_1 is Navigate's smallest deck, which Navigate's CI keeps running; the study is Horizon's own
+      - name: Run and collect a study of example_1
         env:
           ASSUMPTIONS_DATA_DIR: ${{ github.workspace }}/navigate-zcs/assumptions
         run: |
-          cp -r navigate-zcs/docs/notebooks/notebook_1/copper_trade study
-          cd study
-          sed -i 's/NumberOfSamples = [0-9]*/NumberOfSamples = 2/' levers.hor
-          horizon run levers.hor
-          horizon collect levers.hor
+          cp -r navigate-zcs/simulations/examples/example_1 example_1
+          cp .github/navigate_study.hor example_1
+          cd example_1
+          horizon run navigate_study.hor
+          horizon collect navigate_study.hor
