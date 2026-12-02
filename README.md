@@ -110,8 +110,8 @@ Horizon {
 ## Contributing
 
 Horizon follows Navigate's
-[contributing guide](https://github.com/zerocarbonshipping/navigate-zcs/blob/dev/CONTRIBUTING.md#horizon-and-lantern) and
-[code style](https://github.com/zerocarbonshipping/navigate-zcs/blob/dev/CODESTYLE.md): pull requests target `dev`, and
+[contributing guide](https://github.com/zerocarbonshipping/navigate-zcs/blob/main/CONTRIBUTING.md#horizon-and-lantern) and
+[code style](https://github.com/zerocarbonshipping/navigate-zcs/blob/main/CODESTYLE.md): pull requests target `dev`, and
 `CHANGELOG.md` records what a user would notice. Set up and check a change with:
 
 ```bash
@@ -127,7 +127,7 @@ an error names (`tests/test_parser.py`). Queues and launching, what the librarie
 are not tested here; the weekly Navigate workflow runs and collects a study on Navigate itself. Expected values are
 worked out by hand or taken from an independent source, never from current output, so no test pins sampled values:
 a change that alters them explains the difference in its pull request. As in Navigate
-([`tests/AGENTS.md`](https://github.com/zerocarbonshipping/navigate-zcs/blob/dev/tests/AGENTS.md)), a coding agent
+([`tests/AGENTS.md`](https://github.com/zerocarbonshipping/navigate-zcs/blob/main/tests/AGENTS.md)), a coding agent
 proposes a test, naming what it pins and where its expected value comes from, rather than writing it, and a failing
 test is never changed to make it pass.
 
