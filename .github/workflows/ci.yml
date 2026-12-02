@@ -1,13 +1,16 @@
-# SPDX-FileCopyrightText: 2026 Fonden Mærsk Mc-Kinney Møller Center for Zero Carbon Shipping
-# SPDX-License-Identifier: Apache-2.0
-
 name: CI
 
 on:
   push:
-    branches: [ main, dev ]
+    branches: [ dev ]
   pull_request:
+  workflow_call:
 
+# a newer push to dev or to the pull request cancels the run before it; a tag's push and its
+# release each publish, so they run apart
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
@@ -21,36 +24,18 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: '3.13'
 
-      - name: Install lint tools
-        run: pip install flake8 flake8-bugbear pep8-naming isort
+      - name: Install package with dev dependencies
+        run: pip install -e ".[dev]"
 
-      - name: Run flake8
-        run: flake8 horizon tests
+      - name: Run ruff
+        run: |
+          ruff check horizon tests
+          ruff format --check horizon tests
 
-      - name: Run isort
-        run: isort horizon tests --check-only --diff
-
-
-  reuse:
-    name: REUSE compliance
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - name: Install REUSE tool
-        run: pip install reuse
-
-      - name: Check copyright and license metadata
-        run: reuse lint
+      - name: Run mypy
+        run: mypy
 
 
   build:
@@ -64,7 +49,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: '3.13'
 
       - name: Build package
         run: |
@@ -81,7 +66,7 @@ jobs:
   test:
     name: Run tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     needs: build
 
     steps:
@@ -91,7 +76,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: '3.13'
 
       - name: Download build artifacts
         uses: actions/download-artifact@v8
@@ -99,15 +84,9 @@ jobs:
           name: dist-artifacts
           path: dist/
 
+      # the installed wheel, not the checkout, so a file missing from the package (grammar.lark) fails the tests
       - name: Install built wheel with dev dependencies
-        run: pip install --force-reinstall "$(ls dist/*.whl)[dev]"
+        run: pip install "$(ls dist/*.whl)[dev]"
 
-      - name: Verify installation
-        run: horizon --help
-
-      - name: Run test suite
+      - name: Run tests
         run: pytest
-
-      - name: Run sampling example
-        working-directory: examples/uncertainty
-        run: horizon fuel_cost_study.hor

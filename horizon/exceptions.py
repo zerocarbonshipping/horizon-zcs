@@ -1,82 +1,37 @@
-# SPDX-FileCopyrightText: 2026 Fonden Mærsk Mc-Kinney Møller Center for Zero Carbon Shipping
-# SPDX-License-Identifier: Apache-2.0
+"""The errors Horizon reports as one line and exit code 1."""
 
-"""Custom exception hierarchy for Horizon.
+from __future__ import annotations
 
-This module defines all custom exceptions used throughout the Horizon codebase
-to provide structured error handling and clear error messages.
-"""
+
+def error_line(hor_file: str, error: Exception) -> str:
+    """Format an error as one `file:line: error: message` line; one without a location gets the .hor file name."""
+    return str(error) if getattr(error, "location", None) else f"{hor_file}: error: {error}"
 
 
 class HorizonError(Exception):
-    """Base exception for all Horizon-specific errors.
-
-    All custom exceptions in Horizon should inherit from this class.
-    This allows catching all Horizon-related errors with a single except clause.
-    """
-    pass
+    """Base of the errors the command line reports."""
 
 
 class ParseError(HorizonError):
-    """Raised when parsing .hor configuration files fails.
-
-    This includes:
-    - Syntax errors in .hor files
-    - Missing required fields
-    - Invalid parameter block structure
-    - Malformed override blocks
     """
-    pass
+    A .hor file that cannot be read or does not validate.
 
-
-class ValidationError(HorizonError):
-    """Raised when configuration or parameter constraints are violated.
-
-    This includes:
-    - Parameter bounds violations (low_val >= high_val)
-    - Invalid numerical ranges
-    - Constraint violations
-    - Invalid configuration values
+    Parameters
+    ----------
+    message : str
+        What is wrong.
+    location : str, optional
+        ``file:line`` of the offending text; ``str(error)`` is then ``file:line: error: message``.
     """
-    pass
+
+    def __init__(self, message: str, location: str | None = None) -> None:
+        super().__init__(message, location)
+        self.message = message
+        self.location = location
+
+    def __str__(self) -> str:
+        return f"{self.location}: error: {self.message}" if self.location else self.message
 
 
-class FileOperationError(HorizonError):
-    """Raised when file I/O operations fail.
-
-    This includes:
-    - Missing input files (.hor, .unc, .inc)
-    - Permission errors
-    - File read/write failures
-    - Directory creation failures
-    """
-    pass
-
-
-class ParameterError(HorizonError):
-    """Raised when parameter definitions are invalid.
-
-    This includes:
-    - Empty parameter value lists
-    - Invalid parameter types
-    - Missing required parameter fields
-    - Incompatible parameter configurations
-    """
-    pass
-
-
-class SamplingError(HorizonError):
-    """Raised during sampling operations.
-
-    This includes:
-    - Invalid sampling method
-    - Numerical errors during sampling
-    - Empty parameter sets
-    - Distribution calculation failures
-    """
-    pass
-
-
-class SensitivityAnalysisError(HorizonError):
-    """Raised when PRCC sensitivity analysis encounters errors."""
-    pass
+class StudyError(HorizonError):
+    """A study folder, or the results of its runs, not in a state the command can work with."""

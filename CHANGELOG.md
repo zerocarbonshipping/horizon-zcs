@@ -1,123 +1,126 @@
-<!--
-SPDX-FileCopyrightText: 2026 Fonden Mærsk Mc-Kinney Møller Center for Zero Carbon Shipping
-SPDX-License-Identifier: CC-BY-4.0
--->
-
 # Changelog
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+<!-- What gets an entry: Navigate's CONTRIBUTING.md, Changelog. -->
+
+## [2.0.0] - 2026-12-02
+
+Runs Navigate 1.1 or later; reads results schema 1; writes study schema 1.
+
+Horizon 2 is a rewrite. Navigate fills in each run's sampled values itself, so
+Horizon writes no simulation files; the runs go to any scheduler or run on this
+machine; and `horizon collect` compacts a study into one file for Lantern.
+[Changes from Horizon 1](https://github.com/zerocarbonshipping/horizon-zcs/blob/main/docs/configuration.md#changes-from-horizon-1)
+lists what to change in a 1.x `.hor` file.
+
+### Added
+- The commands `horizon run`, `horizon check` and `horizon collect`;
+  `horizon STUDY.hor` becomes `horizon run STUDY.hor`.
+- `run` runs the study on this machine, one run per CPU at a time (`-j N`), or
+  hands each run to a scheduler through `--command PREFIX`, such as
+  `sbatch --parsable --wrap {cmd}`; `docs/queues.md` describes the prefix.
+- `run --after PREFIX` hands `horizon collect` to the scheduler, to start once
+  the runs have succeeded; `--write-ids` keeps what each submission printed in
+  `job_ids.txt`.
+- `run --samples N` runs N samples instead of `NumberOfSamples`, without
+  editing the file.
+- A submission passes its scheduler only the environment a run needs;
+  `HORIZON_TASK_ENV=NAME,...` adds variables, `--full-task-env` passes them all.
+- `check` validates a study and cross-checks its deck and the files it
+  includes: every `%NAME%` needs a parameter, an unused parameter is a warning,
+  and every include path must exist for each scenario combination.
+- `collect` compacts a study into `<study>_archive.parquet`, every row of every
+  run, and `<study>.parquet` for Lantern: per scenario combination the
+  representative run and the median, 5th and 95th percentile (`docs/output.md`).
+- `collect --partial` compacts the runs that have results so far.
+- `--version` prints the Horizon version, the oldest Navigate it runs and the
+  schemas it reads and writes.
+- `run` checks the Navigate on `PATH` before it starts a run: one older than
+  1.1.0, or one writing a results schema Horizon does not read, stops with a
+  message naming what to upgrade.
+- The study files carry `study_schema_version`, the version of what Horizon
+  adds to Navigate's layout, which Lantern checks.
+- `collect` carries every key of the runs' metadata into both study files,
+  not only `units`, `constants`, `plant_fuel` and the provenance; where runs
+  differ on a key other than `units`, it warns and keeps the first run's
+  value. (#25)
+- A run of a results schema Horizon does not read stops `collect` with a
+  message naming the version and whether to upgrade Horizon or run it again
+  with a newer Navigate, and the Navigate and Horizon versions; a study
+  archive passed as a run, or a run lacking a column, says so. (#25)
+- The one-line form of a parameter, such as
+  `ContinuousParameter "x" = LOG-TRIANGULAR(0.6, 1.0, 1.8)` or
+  `DiscreteParameter "y" = DISCRETE([3, 4, 5], [0.2, 0.5, 0.3]) { default = 4 }`.
 
 ### Changed
-- Rewritten includes whose content depends only on the scenario (all replaced
-  tokens are scenario tokens) are written once per scenario combination under
-  `shared_includes/<combination>/` and referenced from there, instead of
-  being copied into every realization folder. Include-heavy studies save one
-  file creation per such include per realization — the dominant generation
-  cost on network filesystems. Sample-dependent rewrites stay per-realization
-  in `simulation_includes/`; `--no-shared-includes` restores full
-  per-realization copies.
-- Rewritten include filenames now carry the source file's stem (e.g.
-  `policy_POLICY_sample_1.inc` instead of `POLICY_sample_1.inc`), with a
-  short hash suffix when two sources share a stem or the include path is
-  tokenized.
-- The generation thread pool sizes itself to the output filesystem: a
-  startup latency probe detects network storage and raises the pool from
-  `min(8, CPU)` to `min(64, 4×CPU)` there, where generation is bound by
-  file-creation round trips and blocked threads are free. `--gen-workers`
-  still overrides.
-- **Breaking**: the default emissions metric key is `TotalEquivalentWtw`
-  (formerly `TotalEquivalentWTW`), following navigate-zcs renaming its
-  report properties — the key must match the report column navigate writes.
-  Configs and `--metric` arguments using the old spelling find no column.
-- File generation is substantially faster: `.unc` templates and `.inc`
-  include files are tokenized once and rendered per realization instead of
-  being regex-scanned line by line for every realization. Generated files
-  are byte-identical to before.
-- Realization folders are created with one directory round trip each, and
-  `simulation_includes/` is only created when an include is actually
-  rewritten for that realization — realizations without tokenized includes
-  no longer contain an empty `simulation_includes/` folder.
-- Per-scenario sampling computes the seeded LHS/MC draw matrix once and
-  reuses it across scenario combinations (it is identical by design) instead
-  of recomputing it per combination — maximin LHS is quadratic in the sample
-  count, so large studies save most of their sampling time. Scenario
-  include/exclude rules are likewise evaluated once per combination instead
-  of once per sample.
-- Queue submission is streamed: each realization is submitted to pueue the
-  moment its `.nav` is written, instead of after all files are generated.
-  The first simulations start seconds after `horizon` is invoked, and total
-  submission wall time becomes max(generation, queuing) instead of their
-  sum.
-- Queued tasks now carry a minimal environment instead of the submitting
-  shell's entire environment. pueue stores the full client environment in
-  every task and rewrites its whole state file on every add, so the
-  environment payload was the main driver of daemon state size (7x smaller
-  in our benchmark) and submission slowdown on large studies. The default
-  whitelist covers what a Navigate run needs (PATH, HOME, locale, Python
-  env, `ASSUMPTIONS_DATA_DIR`, Gurobi licensing, thread limits, ...);
-  extend it with `HORIZON_TASK_ENV=VAR1,VAR2` or disable trimming with
-  `horizon --full-task-env`.
-- New `--gen-workers N` flag to size the generation thread pool per machine
-  (default unchanged: `min(8, CPU count)`, measured optimal at core count),
-  and a "Performance and sizing" README section with measured guidance for
-  laptops and many-core production hosts, including pueue queue hygiene
-  (`pueue clean`) for large studies.
-- Tasks are submitted over a single direct connection to the pueue daemon
-  when a pueue >= 4 unix socket is found (POSIX only), instead of spawning
-  one `pueue add` client process per task — 2000 tasks queue in ~13 s where
-  the CLI path took ~129 s in our benchmark. Any problem with the direct
-  connection (older pueue, TCP-configured daemon, protocol error mid-run)
-  falls back to the pueue CLI automatically without losing tasks;
-  `horizon --pueue-cli` forces the CLI path outright.
+- Horizon requires Python 3.13 or newer, and Navigate 1.1.0 or later,
+  installed in the same environment.
+- Each run is the study's deck with `--set NAME=VALUE` for every token; Horizon
+  writes no `.nav` or `.inc` files.
+- `OutputPath` names the study folder: `study.json` with every run and its
+  values, `logs/` with Navigate's log of each run and `horizon.log`, and the
+  results. Runs are named `<label>_sample<NNN>`.
+- `--dry-run` prints the study as `study.json` would hold it and how the first
+  run would start, and writes nothing.
+- In a `.hor` file newlines do not matter, commas between entries are optional,
+  and values may be quoted or bare.
+- The block name is the token: write the block under its token and delete
+  `token` and `name`.
+- Every block takes part in the study: delete the lines of the Horizon block
+  that listed parameters, such as `ContinuousParameter("X")`, and set
+  `active = FALSE` in a block they left out, to fix it at its default.
+- `distribution` defaults to `LOG-TRIANGULAR`, not uniform; write
+  `distribution = UNIFORM` where a study relied on the old default.
+- `decimals` is optional: without it, the rounding step is at most 1/10,000 of
+  the range, and log distributions keep 4 significant digits at `low_val`.
+- A `ContinuousParameter` without `default` takes `mid_val`, and one without
+  `mid_val`, such as a `UNIFORM` one, needs `default`; a `DiscreteParameter`
+  needs `default`, and one without `probabilities` is uniform.
+- `MIN` and `MAX` are `MINIMUM` and `MAXIMUM`, `Include` and `Exclude` are
+  written so, and `SamplingMethod` is `LHS` or `MC`.
+- `UncFilePath` and `OutputPath` are taken from the folder of the `.hor` file,
+  not from the folder `horizon` runs in.
+- Stricter checks: an unknown key, a key set twice, two blocks of one name, and
+  a scenario `default` outside its values are errors.
+- Each `if` block is checked too: bounds in order, the mode and the default
+  within them, and conditions on the values of a scenario parameter.
+- An error prints one `file:line: error: ...` line and exits 1.
+
+### Removed
+- `-c`, `--report-name` and `--report-csv`: `horizon collect` compacts the
+  results.
+- `--priority`, `--status` and `--output-dir`: the scheduler's options go in
+  the `--command` prefix, the scheduler shows the runs, and `OutputPath` names
+  the study folder.
+- `--solver`: pass it to Navigate, `--navigate-flags "--solver highs"`.
+- The PRCC sensitivity analysis and `.sen` files, the calibration dashboard and
+  the plots, with `--sensitivity-analysis`, `--metric`, `--samples-csv`,
+  `--calibration-plot` and `--replot`: Lantern opens the compacted study.
+- The Horizon block keys `MaxParallelWorkers`, `Plot` and `SampleOnly`: use
+  `-j N` and `horizon run --dry-run`.
+- The Notepad++ files in `syntax/`: Navigate's `syntax/` highlights `.hor`
+  files.
+- The dependencies pandas, matplotlib, scipy, openpyxl, python-calamine,
+  seaborn, psutil and plotly; Horizon needs lark, polars, pyarrow and tqdm.
 
 ### Fixed
-- Two different `.inc` files replacing the same token set were rewritten to
-  the same `simulation_includes/` filename, silently overwriting each other:
-  both nav `Include` lines then pointed at whichever copy was written last,
-  so the simulation ran with one include's content missing and the other's
-  duplicated. Any study with two or more includes tokenized by the same
-  scenario parameter was affected.
-- The direct pueue daemon connection now engages with pueued-generated
-  configs: unset options written as YAML `null` (e.g.
-  `unix_socket_path: null`) were read as literal paths, so discovery failed
-  and submission silently used the slower CLI path.
-- `RandomSeed` now actually reproduces LHS studies: the seed is passed to
-  pyDOE3's `lhs()` directly (pyDOE3 >= 1.5 ignores the legacy global NumPy
-  seed, so sampled values differed between runs of the same study). This
-  also restores the documented guarantee that per-scenario sampling reuses
-  one draw matrix, so `sample_i` aligns across scenario combinations.
-  Requires `pyDOE3 >= 1.5` (now pinned).
-- `horizon --status` understands pueue 4.x task states. Under pueue 4,
-  successful runs were reported as failed (with their warning logs tailed as
-  "failure details") and queued/running counts were wrong.
-- Include directives written into generated `.nav` files now use Navigate's
-  current `Include` spelling instead of the legacy all-caps `INCLUDE`, which
-  Navigate's grammar rejects. Every include line in a generated `.nav` was
-  affected, so any template with includes failed to run.
-- Templates still using `INCLUDE` (or lowercase `include`) are normalized to
-  `Include` on generation, and the generated include lines now keep the
-  template's own indentation.
-- Include-line detection is word-boundary aware, so an attribute such as
-  `IncludeRate = 5` is no longer mistaken for an include directive.
-- `.hor` parsing strips trailing `#` comments (a `#` inside a quoted string is
-  kept). Before, only full-line comments were removed, so a trailing comment
-  containing the word `if` (e.g. `default = 0.5  # if needed`) was parsed as
-  an override header and broke the parameter.
-- Base parameter fields (`low_val`, `mid_val`, `default`, `distribution`,
-  `decimals`, `values`, ...) are read only outside `if ... { ... }` override
-  blocks. Before, a field missing from the base but set in an override was
-  silently taken as the base value; a missing required field now raises the
-  missing-field error. Attribute patterns also match whole keys only
-  (`xname =` no longer matches `name`).
-
-## [1.0.1] - 2026-10-13
-
-### Fixed
-- Generated `.nav` files now always emit the `Include` keyword in Title case, as required by navigate-zcs; 1.0.0 emitted `INCLUDE`, which navigate rejects.
+- `RandomSeed` reproduces a Latin hypercube study: pyDOE3 1.5 ignores NumPy's
+  global seed, so each run of a study sampled other values. Requires pyDOE3 1.5
+  or newer.
+- The minimum and maximum of numeric discrete values compared as text, so
+  `10` < `5`.
+- Log distributions crashed on an `if` block that fixes the value
+  (`low_val = high_val`).
+- Sampled values with 0 decimals were written as floats (`300.0`), and an
+  explicit continuous `default` as text.
+- A trailing comment holding `if`, such as `default = 0.5  # if needed`, broke
+  its parameter.
+- A key set only inside an `if` block was taken as the parameter's own.
+- An Include `_name` that matched several scenario combinations gave their runs
+  one name; it is an error.
 
 ## [1.0.0] - 2026-08-17
 

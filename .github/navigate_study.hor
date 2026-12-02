@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Fonden Mærsk Mc-Kinney Møller Center for Zero Carbon Shipping
+# SPDX-License-Identifier: CC-BY-4.0
+
+# The study the Navigate workflow runs, copied next to Navigate's example_1 deck.
+# The deck has no placeholders, so both samples run the same simulation; the parameter
+# is there so that each run starts with --set, which Navigate warns no file uses.
+
+ContinuousParameter "UNUSED" = TRIANGULAR(0.5, 1.0, 1.5) { active = TRUE }
+
+Horizon {
+    UncFilePath = "example_1.nav"
+    OutputPath = "study"
+    NumberOfSamples = 2
+    SamplingMethod = LHS
+    RandomSeed = 42
+}

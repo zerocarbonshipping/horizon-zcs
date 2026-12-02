@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: 2026 Fonden Mærsk Mc-Kinney Møller Center for Zero Carbon Shipping
+# SPDX-License-Identifier: Apache-2.0
+
+# Runs and collects a two-sample study of Navigate's example_1 on Navigate's dev, at each push to Horizon's dev
+# and weekly, so a change in what Navigate writes or takes shows here; also when this workflow itself changes.
+
+name: Navigate
+
+on:
+  push:
+    branches: [ dev ]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      navigate_ref:
+        description: Navigate branch, tag or commit, or 'release' for the latest release
+        default: dev
+  pull_request:
+    paths:
+      - .github/workflows/navigate.yml
+
+jobs:
+  navigate:
+    name: Study on Navigate ${{ matrix.navigate }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      # Navigate's latest release joins dev once it is 1.1.0: 1.0 has no --version, which this Horizon reads (#32)
+      matrix:
+        navigate: ${{ fromJSON(inputs.navigate_ref && format('["{0}"]', inputs.navigate_ref) || '["dev"]') }}
+
+    steps:
+      - name: Resolve the Navigate ref
+        id: navigate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ matrix.navigate }}
+        run: |
+          if [ "$REF" = release ]; then
+            REF=$(gh release view --repo zerocarbonshipping/navigate-zcs --json tagName --jq .tagName)
+          fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+
+      # a scheduled run checks out main otherwise
+      - name: Checkout Horizon
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+
+      - name: Checkout Navigate
+        uses: actions/checkout@v6
+        with:
+          repository: zerocarbonshipping/navigate-zcs
+          ref: ${{ steps.navigate.outputs.ref }}
+          path: navigate-zcs
+
+      # Navigate needs Python 3.13
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install Navigate and Horizon
+        run: pip install ./navigate-zcs .
+
+      # example_1 is Navigate's smallest deck, which Navigate's CI keeps running; the study is Horizon's own
+      - name: Run and collect a study of example_1
+        env:
+          ASSUMPTIONS_DATA_DIR: ${{ github.workspace }}/navigate-zcs/assumptions
+        run: |
+          cp -r navigate-zcs/simulations/examples/example_1 example_1
+          cp .github/navigate_study.hor example_1
+          cd example_1
+          horizon run navigate_study.hor
+          horizon collect navigate_study.hor
